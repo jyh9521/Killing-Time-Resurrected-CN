@@ -38,13 +38,13 @@ def decode(data, w, h):
     raw = np.frombuffer(data, np.uint8).reshape(bw * bh, 16)
     alpha = _alphas(raw[:, 0], raw[:, 1])
     bits = sum(raw[:, 2 + i].astype(np.uint64) << np.uint64(8 * i) for i in range(6))
-    ai = np.stack([(bits >> np.uint64(3 * i)) & np.uint64(7) for i in range(16)], 1).astype(np.int64)
+    order = np.stack([(bits >> np.uint64(3 * i)) & np.uint64(7) for i in range(16)], 1).astype(np.int64)
     c = raw[:, 8:12].copy().view('<u2')
     pal = _palette(c[:, 0], c[:, 1])
     ci = np.stack([raw[:, 12 + i // 4] >> (2 * (i % 4)) & 3 for i in range(16)], 1).astype(np.int64)
     out = np.zeros((bw * bh, 16, 4), np.uint8)
     out[..., :3] = np.take_along_axis(pal, ci[..., None], 1)
-    out[..., 3] = np.take_along_axis(alpha, ai, 1)
+    out[..., 3] = np.take_along_axis(alpha, order, 1)
     return out.reshape(bh, bw, 4, 4, 4).swapaxes(1, 2).reshape(bh * 4, bw * 4, 4)
 
 
