@@ -30,6 +30,9 @@ Steam 版，buildid 22631002。各文件的 SHA-256 在 [inputs.json](inputs.jso
 | Grana Padano、Grace | 霞鹜漫黑 |
 | Ovo | Noto Serif SC 600 |
 | Limelight | Noto Serif SC 900 |
+| Roboto Mono Bold | Noto Sans SC 700 |
+
+影片字幕固定使用 `Common.kpf` 里的 Roboto Mono Bold，菜单字体对它不起作用。这个字体缺字时画面上什么也不显示。
 
 图片的做法见 [IMAGES.md](IMAGES.md)。
 

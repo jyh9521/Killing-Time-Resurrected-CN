@@ -19,5 +19,10 @@ class Wrap(unittest.TestCase):
         self.assertEqual(self.wrap('一\n\n二', 6), ['一', '', '二'])
 
 
+class Subtitles(unittest.TestCase):
+    def test_subtitle_font_is_extended(self):
+        self.assertIn('fonts/RobotoMono-Bold.ttf', build.fonts.FONTS)
+
+
 if __name__ == '__main__':
     unittest.main()

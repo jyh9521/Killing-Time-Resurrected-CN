@@ -3,6 +3,7 @@
   "steam_buildid": 22631002,
   "game": {
     "KillingTimeResurrected.exe": "067c7f8af267f3ea00f66e5c83c9ce6ae6e872ff9bd55c8293b13818e0934d61",
+    "Common.kpf": "3d977b94bb840470fd0f4f2741c084fa488698a805b0d70839bc465080d2f17a",
     "KillingTime.kpf": "83fe8d8528e2d402356ea734f62bc17712e6590e94bbe9d5abe88217c7bb4ba2",
     "graphics.tarc": "d2b5828932540dae8d9d87a6f1959e577bec7d603123f0181d7e6ea0ae2db41a",
     "modbase/ktr_3dotc/mod.kpf": "f3ad5e39ae7102d4fd7cd17a0e782f2804a51ba690b6bac41488460d050ffcee",

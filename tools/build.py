@@ -20,7 +20,8 @@ import repair
 ROOT = Path(__file__).resolve().parent.parent
 LOCALE = ROOT / 'locales' / 'zh-CN'
 INPUTS = ROOT / 'docs' / 'inputs.json'
-BASE, TC, ENH = 'KillingTime.kpf', 'modbase/ktr_3dotc/mod.kpf', 'modbase/ktr_3doenh/mod.kpf'
+COMMON, BASE = 'Common.kpf', 'KillingTime.kpf'
+TC, ENH = 'modbase/ktr_3dotc/mod.kpf', 'modbase/ktr_3doenh/mod.kpf'
 LOC = 'localization/loc_english.txt'
 MARQUEE = fonts.FONTS['fonts/Limelight-1XzM.ttf'][3]
 VAULT_WIDTH = 1150 / 48          # usable width of the vault text column, in em
@@ -200,7 +201,7 @@ def build_fonts(game, patch, folder):
     """Return the menu font, whose widths are needed to wrap the vault text."""
     chars, body = all_characters(), None
     for name, (donor, weight, size, family) in fonts.FONTS.items():
-        pack = BASE if name in game.directory(BASE)[1] else TC
+        pack = next(p for p in (BASE, TC, COMMON) if name in game.directory(p)[1])
         data = fonts.merge(game.member(pack, name), (folder / donor).read_bytes(),
                            chars, weight, size, family)
         patch.member(pack, name, data)

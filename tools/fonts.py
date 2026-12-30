@@ -17,6 +17,8 @@ FONTS = {
     'fonts/Ovo-Regular.ttf': ('NotoSerifSC-VF.ttf', 600, 0.98, None),
     'fonts/Limelight-1XzM.ttf': ('NotoSerifSC-VF.ttf', 900, 0.96, 'KT Marquee CN'),
     'fonts/GraceRefreshed.ttf': ('LXGWMarkerGothic-Regular.ttf', None, 0.92, None),
+    # the program draws every movie subtitle with this one
+    'fonts/RobotoMono-Bold.ttf': ('NotoSansSC-VF.ttf', 700, 1.0, None),
 }
 
 
