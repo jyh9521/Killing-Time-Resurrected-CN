@@ -1,4 +1,4 @@
-# 《杀戮时光：重生》简体中文汉化
+# 《杀戮时刻：重生》简体中文汉化
 
 这是 Steam 版 *Killing Time: Resurrected* 的简体中文补丁。仓库里只有工具、译文和文档，补丁在你自己的电脑上从正版游戏文件生成。
 
@@ -60,4 +60,4 @@ python -X utf8 -m unittest discover -s tests
 
 ## 许可
 
-工具代码使用 [MIT 许可](LICENSE)，译文使用 [CC BY-SA 4.0](LICENSE-translations.md)。《杀戮时光》及其素材的权利属于各自的权利人，本项目与官方无关。
+工具代码使用 [MIT 许可](LICENSE)，译文使用 [CC BY-SA 4.0](LICENSE-translations.md)。《杀戮时刻》及其素材的权利属于各自的权利人，本项目与官方无关。

@@ -6,8 +6,8 @@
 
 | 原文 | 译名 | 说明 |
 |---|---|---|
-| Killing Time | 杀戮时光 | 游戏名，写作《杀戮时光》 |
-| Killing Time: Resurrected | 杀戮时光：重生 | 重制版全名 |
+| Killing Time | 杀戮时刻 | 游戏名，写作《杀戮时刻》 |
+| Killing Time: Resurrected | 杀戮时刻：重生 | 重制版全名 |
 | Tess Conway | 苔丝·康威 | 康威庄园的女继承人 |
 | Duncan DeVries | 邓肯·德弗里斯 | 私酒贩子，后来成为塞特的化身 |
 | Byron Flemming | 拜伦·弗莱明 | 研究水钟的学者 |

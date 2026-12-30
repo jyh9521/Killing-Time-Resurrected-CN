@@ -63,6 +63,7 @@ class Pictures:
     def __init__(self, load, repair, fonts):
         """`load(name)` returns an RGBA float array of a picture in the base pack."""
         self.load, self.repair, self.fonts = load, repair, fonts
+        self.plaque = None
 
     def text_on(self, shape, corners, text, font, stretch=1.0, spacing=0.0, variation=None):
         """Coverage of `text` filling a four-cornered area."""
@@ -111,10 +112,12 @@ class Pictures:
             face |= grow(orange & grow(face, 14), 2)
         rim = ((b > g * .75) | (rgb.max(-1) < 95)) & ~grow(face, round(7 * k))
         hole = (grow(face, round(17 * k)) & ~grow(rim, round(6 * k))) | grow(face, round(8 * k))
-        step = 4 if k > .8 else 2
-        bg = smooth(rgb, hole, rect(680, 60, 1260, 540), step, tension=.3)
+        if k > .8:
+            bg = self.plaque = smooth(rgb, hole, rect(680, 60, 1260, 540), 4, tension=.3)
+        else:
+            bg = self.shrunk_plaque(rgb, hole, rim, (sx, sy, ox, oy))
         glyphs = [('杀', 722, 102, 186, 182), ('戮', 934, 94, 190, 188),
-                  ('时', 792, 302, 152, 156), ('光', 960, 300, 166, 156)]
+                  ('时', 792, 302, 152, 156), ('刻', 960, 308, 166, 148)]
         mask = L.drawn((w, h), [(c, x * sx + ox, y * sy + oy, a * sx, d * sy) for c, x, y, a, d in glyphs])
         side = cv2.dilate(mask, np.ones((3, 3)))
         for i in range(1, 6):
@@ -129,6 +132,25 @@ class Pictures:
         out = bg * (1 - .3 * blur(side, 7 * k)[..., None])
         out = over(over(out, side, (14, 8, 4)), mask, tex)
         return self.done(name, src, out)
+
+    def shrunk_plaque(self, rgb, hole, rim, place):
+        """The dithered copy is too coarse to repair on its own, so its plaque
+        comes from the cleaned large painting, tinted to match the pixels around."""
+        if self.plaque is None:
+            self.title(G + 'TitlePic_0000.png')
+        (h, w), (sx, sy, ox, oy) = hole.shape, place
+        soft = cv2.GaussianBlur(self.plaque.astype(np.float32), (0, 0), .45 / sx)
+        plate = cv2.warpAffine(soft, np.float64([[sx, 0, ox], [0, sy, oy]]), (w, h),
+                               flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+        known = (~grow(hole, 1) & ~grow(rim, 3)).astype(np.float32)
+        near = cv2.GaussianBlur(known, (0, 0), 14)[..., None]
+        tint = cv2.GaussianBlur((rgb - plate).astype(np.float32) * known[..., None], (0, 0), 14) / np.maximum(near, 1e-4)
+        ring = (known > 0) & grow(hole, 10)
+        rest = (rgb - plate - tint)[ring]
+        grain = np.median(np.abs(rest - np.median(rest, 0)), 0) * 1.48
+        made = plate + tint + np.random.default_rng(7).normal(0, .6, (h, w, 1)) * grain
+        blend = np.maximum(hole, blur(hole, 1.5))[..., None]
+        return np.clip(rgb + (made - rgb) * blend, 0, 255)
 
     def key_art(self):
         """Red dripping logo with the green scrawl below, on the poster."""
@@ -160,7 +182,7 @@ class Pictures:
         bg = np.where(share > 0, total / np.maximum(share, 1e-9), rgb)
         bg = np.where(blur(hole, 2)[..., None] > .004, bg, rgb)
         x = [262, 610, 958, 1290]
-        mask = L.drawn((w, h), [(c, x[i], 140, 310, 360) for i, c in enumerate('杀戮时光')], 1.0)
+        mask = L.drawn((w, h), [(c, x[i], 140, 310, 360) for i, c in enumerate('杀戮时刻')], 1.0)
         out = self.neon(bg, mask, 1.0)
         small = L.drawn((w, h), [('重', 690, 532, 205, 165), ('生', 940, 532, 205, 165)], 1.25)
         ring = grow(small > .5, 5).astype(float)
@@ -199,7 +221,7 @@ class Pictures:
         src = self.load(name)
         h, w = src.shape[:2]
         mask = L.drawn((w, h), [('杀', 10, 8, 60, 50), ('戮', 80, 8, 60, 50),
-                                ('时', 16, 65, 52, 46), ('光', 81, 65, 58, 46)])
+                                ('时', 16, 65, 52, 46), ('刻', 81, 65, 58, 46)])
         solid = src[..., 3] > 200
         colour = np.median(src[solid][:, :3], 0) if solid.any() else np.array([205, 30, 30])
         halo = np.maximum(blur(grow(mask > .5, 1), 1.0), blur(grow(mask > .5, 3), 2.2) * .8)
@@ -488,7 +510,7 @@ BULLETS = [([(46, 19), (66, 21), (66, 32), (46, 30)], [(54, 20), (64, 21), (64, 
 JARS = {'Blue': '腿', 'Green': '胸', 'GreenBlue': '口', 'Orange': '臂', 'Purple': '眼', 'Red': '手',
         'Violet': '耳', 'YellowGreen': '背', 'Yellow': '心', 'YellowRed': '鼻'}
 PORTRAITS = {502: '莉迪亚', 505: '邓肯', 507: '拜伦', 509: '罗伯特'}
-SMALL_TITLE = (.411, .465, 224 - 706 * .411, 42 - 106 * .465)
+SMALL_TITLE = (4 / 9, 4 / 9, -320 / 3, 0)        # the large picture cropped to 4:3
 
 
 def base_jobs(p):

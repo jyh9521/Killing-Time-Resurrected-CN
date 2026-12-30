@@ -138,7 +138,7 @@ def install(game, patch):
 
 
 def main():
-    ap = argparse.ArgumentParser(description='安装或还原《杀戮时光：重生》简体中文补丁')
+    ap = argparse.ArgumentParser(description='安装或还原《杀戮时刻：重生》简体中文补丁')
     ap.add_argument('--game', required=True, type=Path)
     ap.add_argument('--patch', type=Path, default=ROOT / 'dist' / 'patch')
     ap.add_argument('--restore', action='store_true')

@@ -250,7 +250,7 @@ def check_inputs(game, folder, model):
 
 
 def main():
-    ap = argparse.ArgumentParser(description='生成《杀戮时光：重生》简体中文补丁')
+    ap = argparse.ArgumentParser(description='生成《杀戮时刻：重生》简体中文补丁')
     ap.add_argument('--game', required=True, type=Path)
     ap.add_argument('--fonts', required=True, type=Path)
     ap.add_argument('--model', required=True, type=Path, help='lama_fp32.onnx')
