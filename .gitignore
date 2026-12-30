@@ -1,0 +1,9 @@
+/work/
+/build/
+/dist/
+__pycache__/
+*.kpf
+*.exe
+.venv/
+*.tarc
+*.spec
