@@ -1,14 +1,21 @@
 """Build dist/patch from the user's own copy of the game. Reads the game, never writes to it."""
 import argparse
+import io
 import json
 import re
 import shutil
 import sys
 from pathlib import Path
 
+import numpy as np
+from PIL import Image
+
 import archives as A
+import bc3
 import catalog as C
 import fonts
+import images
+import repair
 
 ROOT = Path(__file__).resolve().parent.parent
 LOCALE = ROOT / 'locales' / 'zh-CN'
@@ -201,10 +208,42 @@ def build_fonts(game, patch, folder):
     return body
 
 
-def check_inputs(game, folder):
+TARC = {BASE: 'graphics.tarc', TC: 'modbase/ktr_3dotc/graphics.tarc'}
+
+
+def build_images(game, patch, folder, model, cache):
+    """Write each picture to its pack and, where the game has a compressed copy
+    in a texture archive, to that copy as well."""
+    def loader(pack):
+        def load(name):
+            home = pack if name in game.directory(pack)[1] else BASE
+            data = io.BytesIO(game.member(home, name))
+            return np.asarray(Image.open(data).convert('RGBA')).astype(np.float64)
+        return load
+    mender = repair.Repair(model, cache)
+    work = [(BASE, images.base_jobs(images.Pictures(loader(BASE), mender, folder))),
+            (TC, images.stone_jobs(images.Pictures(loader(TC), mender, folder), range(1290, 1294)))]
+    for pack, jobs in work:
+        archive = TARC[pack]
+        with open(game.folder / archive, 'rb') as f:
+            entries, base = A.read_tarc(f)
+            for _, job in jobs:
+                for name, (before, after) in job().items():
+                    patch.member(pack, name, images.png(game.member(pack, name), before, after))
+                    if name.lower() not in entries:
+                        continue
+                    rec = entries[name.lower()][1]
+                    if rec[8] != 16:
+                        raise ValueError(f'{name}: texture format {rec[8]}')
+                    f.seek(base + rec[1])
+                    patch.texture(archive, name, bc3.patch(f.read(rec[2]), rec[5], rec[6], rec[7], before, after))
+
+
+def check_inputs(game, folder, model):
     expected = json.loads(INPUTS.read_text('utf-8'))
     bad = [n for n, h in expected['game'].items() if A.sha256_file(game.folder / n) != h]
     bad += [n for n, h in expected['fonts'].items() if A.sha256_file(folder / n) != h]
+    bad += [n for n, h in expected['model'].items() if A.sha256_file(model) != h]
     if bad:
         sys.exit('文件与支持的版本不同：' + '、'.join(bad))
     return expected['game']
@@ -214,18 +253,21 @@ def main():
     ap = argparse.ArgumentParser(description='生成《杀戮时光：重生》简体中文补丁')
     ap.add_argument('--game', required=True, type=Path)
     ap.add_argument('--fonts', required=True, type=Path)
+    ap.add_argument('--model', required=True, type=Path, help='lama_fp32.onnx')
+    ap.add_argument('--cache', type=Path, default=ROOT / 'build' / 'repair')
     ap.add_argument('--out', type=Path, default=ROOT / 'dist' / 'patch')
     args = ap.parse_args()
     if (args.game / 'KillingTimeCN.json').exists():
         sys.exit('游戏里装着补丁，请先还原再构建')
     game, patch = Game(args.game), Patch(args.out)
-    known = check_inputs(game, args.fonts)
+    known = check_inputs(game, args.fonts, args.model)
     if args.out.exists():
         shutil.rmtree(args.out)
     body = build_fonts(game, patch, args.fonts)
     build_text(game, patch, body)
     build_subtitles(game, patch)
     build_mod_names(game, patch)
+    build_images(game, patch, args.fonts, args.model, args.cache)
     for name in [*patch.manifest['kpf'], *patch.manifest['tarc']]:
         patch.manifest['inputs'][name] = known[name]
     text = json.dumps(patch.manifest, ensure_ascii=False, indent=1, sort_keys=True)

@@ -1,3 +1,5 @@
-numpy==2.5.5
+numpy==2.6.0
 pillow==13.0.0
 fonttools==4.69.1
+opencv-python-headless==5.1.0.95
+scipy==1.18.1

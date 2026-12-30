@@ -1,0 +1,47 @@
+# 技术说明
+
+## 支持的版本
+
+Steam 版，buildid 22631002。各文件的 SHA-256 在 [inputs.json](inputs.json)。构建和安装都会先核对，文件不同就停下，不写入。
+
+## 文件格式
+
+- `.kpf` 是不压缩的 zip。主程序从文件末尾找目录，用 32 位有符号偏移，所以文件要小于 2 GB，条目要少于 32768 个。
+- `.tarc` 是贴图包：文件头 `TARC`、版本 2、数量、数据起点，之后是每张贴图 96 字节的条目。格式 16 是 BC3，格式 1 是 RGBA8。需要汉化的贴图都是 BC3，带有数量不等的各级缩小图。
+- `graphics/`、`hires/`、`textures/`、`sprites/` 里的图片在两种包里各有一份，补丁同时改两份。`gfx/` 和 `vault/` 只在 `.kpf` 里。
+- 字幕按 `NAME_en.srt`、`NAME.srt` 的顺序查找，所以中文字幕以 `_en.srt` 的名字放在旁边，原字幕不动。
+
+## 安装方式
+
+中文文件追加在原资源包末尾，然后写一份新的目录。原内容和旧目录都还在，还原时改回贴图条目并截掉追加部分，结果与原文件逐字节一致。过程记录在游戏目录的 `KillingTimeCN.json`。
+
+没有使用 `mods/` 目录，因为从那里加载内容会让游戏停用成就。主程序不做任何修改，所以中文占用 English 这个语言位置。
+
+## 菜单换行
+
+菜单引擎默认只在空格处换行。补丁给菜单标题、成就说明、对话框标题和收藏室说明加了 `word-break: break-word`，收藏室的长说明在构建时按栏宽排好行，标点不会落在行首。
+
+## 字体
+
+中文字形并入游戏原有字体，原有拉丁字形不变。`Limelight` 是保留字体名，合并后的版本改名为 `KT Marquee CN`。
+
+| 游戏字体 | 中文字形来源 |
+|---|---|
+| Grana Padano、Grace | 霞鹜漫黑 |
+| Ovo | Noto Serif SC 600 |
+| Limelight | Noto Serif SC 900 |
+
+图片的做法见 [IMAGES.md](IMAGES.md)。
+
+## 构建材料
+
+| 文件 | 来源 | 许可 |
+|---|---|---|
+| `LXGWMarkerGothic-Regular.ttf` | [霞鹜漫黑](https://github.com/lxgw/LxgwMarkerGothic) | OFL 1.1 |
+| `NotoSerifSC-VF.ttf`、`NotoSansSC-VF.ttf` | [Noto CJK](https://github.com/notofonts/noto-cjk) | OFL 1.1 |
+| `MaShanZheng-Regular.ttf` | [马善政毛笔楷书](https://github.com/google/fonts/tree/main/ofl/mashanzheng) | OFL 1.1 |
+| `ZCOOLQingKeHuangYou-Regular.ttf` | [站酷庆科黄油体](https://github.com/google/fonts/tree/main/ofl/zcoolqingkehuangyou) | OFL 1.1 |
+| `FusionPixel-12px.woff` | [缝合像素字体](https://github.com/TakWolf/fusion-pixel-font) | OFL 1.1 |
+| `lama_fp32.onnx` | [LaMa ONNX](https://huggingface.co/Carve/LaMa-ONNX) | Apache 2.0 |
+
+字体版本以 [inputs.json](inputs.json) 里的 SHA-256 为准。
