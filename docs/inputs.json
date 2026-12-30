@@ -1,0 +1,18 @@
+{
+  "steam_appid": 1733170,
+  "steam_buildid": 22631002,
+  "game": {
+    "KillingTimeResurrected.exe": "067c7f8af267f3ea00f66e5c83c9ce6ae6e872ff9bd55c8293b13818e0934d61",
+    "KillingTime.kpf": "83fe8d8528e2d402356ea734f62bc17712e6590e94bbe9d5abe88217c7bb4ba2",
+    "graphics.tarc": "d2b5828932540dae8d9d87a6f1959e577bec7d603123f0181d7e6ea0ae2db41a",
+    "modbase/ktr_3dotc/mod.kpf": "f3ad5e39ae7102d4fd7cd17a0e782f2804a51ba690b6bac41488460d050ffcee",
+    "modbase/ktr_3dotc/graphics.tarc": "ed08ff61af7f50c3088159efe997b9ed94ab2a28492309aafa814044306fef8a",
+    "modbase/ktr_3doenh/mod.kpf": "4491948a35b0cb7ebe414a3cde4868b4f44694a1ba0fb6a07e96d0617fc6a350",
+    "modbase/ktr_3doenh/graphics.tarc": "2c93b51a909827cbe73f378b00de0a826e0fed261a6de3bc53ebe5377c6ad87c",
+    "modbase/ogpcmaps/ogpcmaps.kpf": "06368dd2a72c72c51d5166076d1327119417e220a5f4e7b7b67f36257fa10a20"
+  },
+  "fonts": {
+    "LXGWMarkerGothic-Regular.ttf": "e6a55cfd5f18dc393f92670a164397a69242cb4eabe1d3feb5dc22fc4947a8ba",
+    "NotoSerifSC-VF.ttf": "050080d9255a86808f2945bffac582b31ef32bc36411ce29563b4961670c66f9"
+  }
+}
