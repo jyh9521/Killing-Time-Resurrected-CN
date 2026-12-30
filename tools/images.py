@@ -259,24 +259,29 @@ class Pictures:
     # ---- items -----------------------------------------------------------
 
     def vessels(self, names, chars, band, tall):
-        """Ten vessels share one gold band, so the band is recovered from the
-        pictures themselves: at each pixel most of them show bare metal."""
+        """Ten vessels share one gold band, so the bare metal is taken, point by
+        point, from the vessels that have no letter there or next to it."""
         pics = [self.load(n) for n in names]
+        h, w = pics[0].shape[:2]
         x0, y0, x1, y1 = band
-        stack = np.stack([p[y0:y1, x0:x1, :3] for p in pics])
+        k = tall / 14
+        area = region((h, w), (round(x0 - 12 * k), round(y0 - 2 * k), round(x1 + 12 * k), round(y1 + 3 * k)))
+        stack = np.stack([p[..., :3] for p in pics])
         lum = stack @ LUMA
-        order = np.argsort(lum, 0)[-4:-1]
-        clean = np.take_along_axis(stack, order[..., None], 0).mean(0)
+        area &= ~grow(stack[..., 2].max(0) > 70, 1)     # leave the coloured glass below the band
+        ink = [area & (np.sort(lum, 0)[-3] - v > 7) for v in lum]
+        ink = [grow(parts(m, 3), 1) for m in ink]
+        free = ~np.stack(ink)[..., None]
+        count = free.sum(0)
+        clean = np.where(count > 0, (stack * free).sum(0) / np.maximum(count, 1), stack.max(0))
+        never = area & (count[..., 0] == 0)
+        if never.any():
+            clean = cv2.inpaint(np.uint8(np.rint(clean)), never.astype(np.uint8), 2, cv2.INPAINT_TELEA).astype(float)
         result = {}
-        for name, src, ch in zip(names, pics, chars):
+        for name, src, ch, old in zip(names, pics, chars, ink):
             out = src.copy()
             shape = src.shape[:2]
-            old = np.zeros(shape)
-            old[y0:y1, x0:x1] = np.clip((clean @ LUMA - src[y0:y1, x0:x1, :3] @ LUMA - 6) / 14, 0, 1)
-            old = np.clip(blur(grow(old > .3, 1), .6), 0, 1)
-            full = src[..., :3].copy()
-            full[y0:y1, x0:x1] = clean
-            rgb = over(src[..., :3], old, full)
+            rgb = over(src[..., :3], np.maximum(old, blur(old, .6)) * area, clean)
             cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
             wide = tall * (1.12 if ch in '腿胸臂眼背鼻' else 1.0)
             m = self.text_on(shape, quad(cx, cy, wide, tall, 0), ch, HAND)
@@ -338,15 +343,15 @@ class Pictures:
         return self.done(name, src, out)
 
     def label(self, name, jobs):
-        """Hand-lettered crate labels: (text, centre/size/angle, ink colour,
-        area holding the old ink, paper mask limit, font)."""
+        """Printed crate labels: text, ink colour, and the centre, size and angle
+        of the old and the new writing."""
         src = self.load(name)
         rgb, (h, w) = src[..., :3].copy(), src.shape[:2]
         for job in jobs:
             old = quad(*job['old'])
             area = np.zeros((h, w), np.uint8)
             cv2.fillConvexPoly(area, np.rint(old * 16).astype(np.int32), 1, shift=4)
-            lum = rgb @ LUMA if not job.get('red') else rgb[..., 1]
+            lum = rgb @ LUMA
             inside = lum[area > 0]
             paper = np.percentile(inside, job.get('paper', 80))
             ink = (area > 0) & (lum < paper - job.get('gap', 14))
@@ -355,19 +360,73 @@ class Pictures:
             half = max(32, int(np.ptp(old, 0).max() * .75))
             x0, y0 = max(0, int(cx - half)), max(0, int(cy - half))
             box = (x0, y0, min(w, x0 + 2 * half), min(h, y0 + 2 * half))
-            cover = rgb
             rgb = self.repair.fill(rgb, hole, box, feather=.7, grain=False)
-            if not job['text']:
-                continue
             m = self.text_on((h, w), quad(*job['new']), job['text'], job.get('font', HAND),
                              job.get('stretch', 1.0), job.get('spacing', 0.0))
             wear = np.clip(.86 + .16 * noise((h, w), 5, .8), .45, 1)
             m = np.clip(m * 1.2, 0, 1) * wear * job.get('strength', .92)
-            if job.get('torn'):                     # keep to what is left of the paper
-                keep = (cover @ LUMA > paper * .62) | hole
-                m = m * blur(keep & (area > 0), .6)
             rgb = over(rgb, m, job['ink'])
         return self.done(name, src, rgb)
+
+    def handmade(self, name, job):
+        """Labels written by hand. Only the ink itself is taken off, so folds and torn
+        edges stay; the new writing is cut off where the paper is torn away."""
+        src = self.load(name)
+        rgb, (h, w) = src[..., :3], src.shape[:2]
+
+        def shape(points):
+            m = np.zeros((h, w), np.uint8)
+            cv2.fillPoly(m, [np.rint(np.array(points) * 16).astype(np.int32)], 1, shift=4)
+            return m > 0
+        area = shape(job['area'])
+        tone = rgb[..., 1] - rgb[..., 0] * job.get('red', 0) if 'red' in job else rgb @ LUMA
+        around = cv2.morphologyEx(np.float32(tone), cv2.MORPH_CLOSE, np.ones((job.get('reach', 15),) * 2))
+        ink = area & (blur(around, 1.5) - tone > job['gap'])
+        hole = grow(parts(ink, 4), job.get('grow', 2)) & area
+        for extra in job.get('spots', ()):
+            hole |= shape(extra)
+        ys, xs = np.where(hole)
+        half = max(32, int(max(np.ptp(xs), np.ptp(ys)) * .75))
+        bx, by = max(0, int(xs.mean()) - half), max(0, int(ys.mean()) - half)
+        bg = self.repair.fill(rgb, hole, (bx, by, min(w, bx + 2 * half), min(h, by + 2 * half)), feather=.6, grain=False)
+        s, pen = 4, job.get('pen', 'marker')
+        big = np.zeros((h * s, w * s), np.float32)
+        body = np.zeros_like(big)
+        for i, (char, corners) in enumerate(job['write']):
+            flat = L.written(char, job.get('weight', 1.0), i, job.get('shake', 1.0))
+            n, e = flat.shape[0], .12 / 1.24
+            m = cv2.getPerspectiveTransform(np.float32([[e, e], [1 - e, e], [1 - e, 1 - e], [e, 1 - e]]) * n,
+                                            np.float32(corners) * s)
+            if pen == 'hollow':                     # wet edge, thin colour in the middle
+                d = n * .02
+                rim = np.clip(flat - shift(flat, d, d), 0, 1) + .7 * np.clip(flat - shift(flat, -d, -d * .6), 0, 1)
+                thin = job['middle'] + .22 * noise((n, n), 40 + i, n * .05)
+                flat = flat * np.clip(blur(rim, n * .004) + np.clip(thin, .1, .9), 0, 1)
+            body = np.maximum(body, cv2.warpPerspective(flat.astype(np.float32), m, (w * s, h * s), flags=cv2.INTER_AREA))
+        # dry bristles: streaks along the writing, and a few larger gaps
+        turn = np.arctan2(*np.subtract(job['write'][0][1][1], job['write'][0][1][0])[::-1])
+        wear = job.get('wear', 0.0)
+        if wear:
+            streak = noise((h * s * 2, w * s * 2), 21)
+            streak = cv2.GaussianBlur(streak, (0, 0), sigmaX=9, sigmaY=1.3)
+            rot = cv2.getRotationMatrix2D((w * s, h * s), -np.rad2deg(turn), 1)
+            streak = cv2.warpAffine(streak, rot, (w * s * 2, h * s * 2), borderMode=cv2.BORDER_REFLECT)
+            streak = streak[h * s // 2:h * s // 2 + h * s, w * s // 2:w * s // 2 + w * s]
+            patch = noise((h * s, w * s), job.get('seed', 5), 7)
+            rough = streak / streak.std() * .6 + patch
+            body = body * np.clip(1.25 - wear * np.clip(rough - .2, 0, None) * 1.3, .1, 1)
+        m = cv2.resize(cv2.GaussianBlur(body, (0, 0), s * job.get('soft', .45)), (w, h), interpolation=cv2.INTER_AREA)
+        if 'paper' in job:
+            keep = shape(job['paper'])
+        elif 'red' in job:                          # paper is grey, the crate is green
+            keep = parts((rgb[..., 1] - rgb[..., 0] < 1) | hole, 60)
+        else:
+            keep = np.ones((h, w), bool)
+        m = m * np.clip(blur(keep, .5) * 1.4 - .4, 0, 1)
+        light = blur(bg @ LUMA, 1.0)
+        light = np.clip(light / np.median(light[m > .3]), .45, 1.5)[..., None]
+        out = over(bg, np.clip(m, 0, 1) * job.get('strength', .95), np.array(job['ink'], float) * light)
+        return self.done(name, src, out)
 
     def portrait(self, name, text, k=1.0):
         """Gilt letters set into the frame above a portrait."""
@@ -475,28 +534,67 @@ def png(original, before, after):
     return buf.getvalue()
 
 
-RED, BLACK = (120, 36, 34), (38, 34, 32)
 # old: centre, size and slope of the lettering to take off; new: of the Chinese
 LABELS = {
-    'hires/25.png': [dict(text='易碎', old=(96, 111, 112, 34, 33), new=(90, 115, 58, 29, 33),
-                          ink=RED, red=True, gap=20, torn=True),
-                     dict(text='', old=(147, 80, 26, 17, 33), red=True, gap=16)],
-    'hires/28.png': [dict(text='玻璃', old=(143, 90, 62, 34, 57), new=(142, 91, 50, 27, 57),
-                          ink=(30, 27, 10), torn=True, gap=22, strength=1.0)],
-    'hires/48.png': [dict(text='已售', old=(114, 111, 84, 34, 13), new=(114, 111, 62, 29, 13),
-                          ink=(34, 38, 18), gap=14)],
-    'hires/438.png': [dict(text='礼品', old=(77, 101, 42, 17, -5), new=(78, 101, 29, 14, -5),
-                           ink=BLACK, torn=True)],
-    'hires/38.png': [dict(text='礼品', old=(102, 51, 42, 18, -3), new=(103, 51, 30, 15, -3),
-                          ink=BLACK, torn=True)],
     'hires/497.png': [dict(text='特快专递', old=(72, 92, 64, 14, 76), new=(72, 92, 54, 14, 76),
                            ink=(36, 30, 32), gap=9, strength=1.0)],
-    'hires/546.png': [dict(text='1月12日', old=(402, 64, 44, 13, 29), new=(402, 64, 42, 12, 29),
-                           ink=(44, 34, 18), gap=12)],
-    'sprites/3DO/Grain1_00_0.png': [dict(text='谷物', old=(83, 122, 82, 48, 2), new=(83, 122, 72, 42, 2),
-                                         ink=(26, 18, 10), gap=22)],
-    'sprites/3DO/Grain2_00_0.png': [dict(text='谷物', old=(98, 117, 82, 42, 17), new=(98, 117, 68, 37, 17),
-                                         ink=(24, 17, 10), gap=20)],
+}
+
+
+def row(cx, cy, angle, high, cells, gap):
+    """Corners for characters standing side by side: [(char, width), ...]."""
+    total = sum(w for _, w in cells) + gap * (len(cells) - 1)
+    d = np.array([np.cos(np.deg2rad(angle)), -np.sin(np.deg2rad(angle))])
+    x, out = -total / 2, []
+    for char, w in cells:
+        out.append((char, quad(*(np.array([cx, cy]) + d * (x + w / 2)), w, high, angle)))
+        x += w + gap
+    return out
+
+
+HANDMADE = {
+    'hires/25.png': dict(
+        area=[(56, 122), (72, 110), (96, 91), (112, 83), (138, 76), (158, 75), (158, 82), (138, 95), (124, 105),
+              (100, 121), (80, 139), (66, 139)],
+        red=1.0, gap=9, reach=21, ink=(66, 29, 24), wear=.3, shake=.6, weight=.95, soft=.35, strength=1,
+        write=[('易', quad(81, 119.5, 28, 26, 31)), ('碎', quad(115, 95.5, 31, 30, 30))]),
+    'hires/28.png': dict(
+        area=[(120, 98), (127, 80), (137, 67), (150, 66), (163, 73), (160, 86), (151, 99), (139, 113), (126, 108)],
+        gap=9, reach=19, ink=(15, 14, 7), pen='hollow', middle=.72, wear=.4, shake=.7, weight=.95, soft=.35, strength=1,
+        paper=[(144, 50), (170, 63), (174, 71), (166, 88), (153, 112), (138, 112), (120, 115), (100, 119), (124, 78)],
+        write=[('玻', quad(134, 100, 26, 26, 57)), ('璃', quad(149.5, 76.5, 26, 26, 57))]),
+    'hires/48.png': dict(
+        area=[(74, 104), (80, 97), (100, 92), (133, 88), (145, 87), (151, 91), (156, 100), (155, 110), (134, 117),
+              (104, 126), (97, 130), (84, 134), (75, 118)],
+        gap=8, reach=19, ink=(13, 12, 7), pen='hollow', middle=.62, wear=.55, shake=1.1, weight=1.15, soft=.35, strength=1,
+        write=[('已', [(77, 104), (106, 97), (112, 123), (83, 130)]), ('售', [(115, 95), (146, 87), (152, 114), (121, 121)])]),
+    'hires/38.png': dict(
+        area=[(84, 44), (92, 44), (121, 43), (121, 58), (100, 59), (92, 52), (87, 52)], gap=20, reach=13,
+        ink=(22, 20, 16), wear=.45, shake=1.6, weight=1.05, soft=.35, strength=1,
+        paper=[(83, 38), (125, 44), (122, 63), (79, 60), (80, 56), (86, 55.5), (92, 51.5), (87, 51.5), (82, 43)],
+        write=[('礼', [(86, 42.5), (101, 43.5), (100.5, 58.5), (85.5, 57.5)]),
+               ('品', [(104.5, 44.5), (119, 45.5), (118, 59.5), (103.5, 58.5)])]),
+    'hires/438.png': dict(
+        area=[(58, 93), (66, 93), (96, 96), (97, 107), (84, 108), (62, 106), (63, 102), (60, 101), (57, 96)], gap=16,
+        reach=13, ink=(28, 24, 18), wear=.45, shake=1.6, weight=1.05, soft=.35, strength=1, seed=8,
+        paper=[(54, 87), (100, 94), (98, 112), (53, 109), (58, 105), (63.5, 102), (60, 100.5), (57, 96), (55, 91)],
+        write=[('礼', [(59, 92), (74, 93), (73.5, 108), (58.5, 107)]),
+               ('品', [(78, 94), (92.5, 95), (91.5, 109), (77, 108)])]),
+    'hires/546.png': dict(
+        area=[(380, 66), (402, 53), (413, 46), (423, 47), (425, 55), (412, 65), (407, 73), (398, 75), (393, 70), (386, 74)],
+        gap=7, reach=13, ink=(24, 18, 7), wear=.3, shake=1.3, weight=1.1, soft=.35, strength=1,
+        spots=[[(399, 66), (408, 60), (412, 64), (407, 72), (400, 74)]],
+        write=row(402.5, 60, 27, 11.5, [('1', 4), ('月', 9), ('1', 4), ('2', 7), ('日', 9)], 1.4)),
+    'sprites/3DO/Grain1_00_0.png': dict(
+        area=[(44, 95), (70, 97), (122, 104), (122, 145), (44, 142)], gap=12, reach=17, ink=(15, 11, 6), wear=.12,
+        shake=1.0, weight=1.15,
+        write=[('谷', [(48, 101), (80.5, 104.5), (80, 140.5), (47.5, 138)]),
+               ('物', [(87, 105.5), (119, 110), (118, 143), (86.5, 141)])]),
+    'sprites/3DO/Grain2_00_0.png': dict(
+        area=[(60, 112), (80, 102), (98, 94), (130, 90), (140, 130), (122, 138), (100, 138), (64, 142)], gap=9, reach=17,
+        ink=(15, 12, 7), wear=.35, shake=1.8, weight=1.1,
+        write=[('谷', [(66, 112.5), (94, 102), (98.5, 135), (69, 139)]),
+               ('物', [(99.5, 99.5), (127, 92), (135.5, 129), (104.5, 134)])]),
 }
 # area of the English words, corners of the Chinese, text
 SHELLS = [([(88, 26), (123, 18), (123, 30), (88, 38)], [(93, 25.5), (121, 18), (121, 28.5), (93, 36)], '危险'),
@@ -524,7 +622,7 @@ def base_jobs(p):
             ('held vessels', lambda: p.vessels([G + f'ToSelect_{a:04d}.png' for a, _, _ in VESSELS],
                                                chars, (70, 82, 118, 97), 14)),
             ('map vessels', lambda: p.vessels([G + f'AutoMapShp_{b:04d}.png' for _, b, _ in VESSELS],
-                                              chars, (30, 39, 58, 47), 8.5)),
+                                              chars, (30, 37, 58, 45), 8)),
             ('world vessels', lambda: p.vessels([f'sprites/3DO/TessObject{n}_00_0.png' for n in JARS],
                                                 list(JARS.values()), (84, 95, 132, 111), 14)),
             ('shells 1', lambda: p.ammo('sprites/3DO/ShotGunAmmo1_00_0.png', 40, SHELLS)),
@@ -535,6 +633,8 @@ def base_jobs(p):
         jobs.append((name, lambda n=name: p.invitation(n)))
     for name, work in LABELS.items():
         jobs.append((name, lambda n=name, j=work: p.label(n, j)))
+    for name, work in HANDMADE.items():
+        jobs.append((name, lambda n=name, j=work: p.handmade(n, j)))
     for number, text in PORTRAITS.items():
         jobs.append((f'portrait {number}', lambda n=number, t=text: p.portrait(f'hires/{n}.png', t)))
         jobs.append((f'small portrait {number}', lambda n=number, t=text: p.portrait(f'textures/{n}.png', t, .25)))
