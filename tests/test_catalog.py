@@ -32,6 +32,19 @@ class Formats(unittest.TestCase):
         self.assertEqual(C.vault_title('104 : Tess *', t), '104：苔丝 *')
         self.assertEqual(C.vault_title('Attic (2) *', t), '阁楼（2） *')
 
+    def test_document(self):
+        t = {'TESS': '苔丝', 'BYRON': '拜伦', 'INT. RANDOM': '内景', 'DROPPED': '已删除'}
+        head = C.document_heading
+        self.assertEqual(head('132.    INT. RANDOM - TESS &amp; BYRON', t), '132.    内景 - 苔丝与拜伦')
+        self.assertEqual(head('706.09.  TESS, BYRON - <b>DROPPED</b>', t), '706.09.  苔丝、拜伦 - <b>已删除</b>')
+        self.assertIsNone(head('Tess waits.', t))
+        src = C.document_lines(b'  <div class="block">Hi, <u>you</u>.</div>\r\n____\r\nTESS')
+        self.assertEqual(src[1], ('  <div class="block">', 'Hi, <u>you</u>.', '</div>'))
+        row = {'line': '1', 'source_sha256': C.sha(src[1][1]), 'target': '嗨，<u>你</u>。'}
+        self.assertEqual(C.check_document('x', src, [row], t, 'dialogue'), [])
+        self.assertTrue(C.check_document('x', src, [dict(row, target='嗨，你。')], t, 'dialogue'))
+        self.assertTrue(C.check_document('x', src, [], t, 'dialogue'))
+
     def test_full_stop_rule(self):
         self.assertTrue(C.sentence_problems('保存完成。'))
         self.assertFalse(C.sentence_problems('保存完成，请继续。'))

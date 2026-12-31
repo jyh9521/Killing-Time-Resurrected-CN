@@ -7,6 +7,7 @@ from fontTools.pens.recordingPen import DecomposingRecordingPen
 from fontTools.pens.transformPen import TransformPen
 from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools.ttLib import TTFont
+from fontTools.ttLib.tables.TupleVariation import TupleVariation
 from fontTools.varLib import instancer
 
 # game font: (donor file, weight for variable donors, size in em, new family name)
@@ -19,7 +20,12 @@ FONTS = {
     'fonts/GraceRefreshed.ttf': ('LXGWMarkerGothic-Regular.ttf', None, 0.92, None),
     # the program draws every movie subtitle with this one
     'fonts/RobotoMono-Bold.ttf': ('NotoSansSC-VF.ttf', 700, 1.0, None),
+    # the vault documents; this font is variable, see WEIGHTS
+    'fonts/OpenSans.ttf': ('NotoSansSC-VF.ttf', 400, 1.0, None),
 }
+# weights of the Chinese glyphs in a variable game font, and the positions on its
+# normalised weight axis where they apply (SemiBold and ExtraBold)
+WEIGHTS = {600: (0.0, 0.3177490234375, 1.0), 800: (0.3177490234375, 1.0, 1.0)}
 
 
 def donor(data, chars, weight):
@@ -38,6 +44,25 @@ def bounds(font, char):
     pen = BoundsPen(glyphs)
     glyphs[font.getBestCmap()[ord(char)]].draw(pen)
     return pen.bounds
+
+
+def outline(font, char, scale, dy):
+    glyphs, pen = font.getGlyphSet(), TTGlyphPen(None)
+    recording = DecomposingRecordingPen(glyphs)
+    glyphs[font.getBestCmap()[ord(char)]].draw(recording)
+    recording.replay(TransformPen(pen, (scale, 0, 0, scale, 0, dy)))
+    return pen.glyph()
+
+
+def variations(base, heavier):
+    """Point movements that turn the outline `base` into each heavier one."""
+    out = []
+    for weight, glyph in heavier.items():
+        if glyph.endPtsOfContours != base.endPtsOfContours:
+            raise ValueError('outlines of the donor weights do not match')
+        moves = [(x - a, y - b) for (a, b), (x, y) in zip(base.coordinates, glyph.coordinates)]
+        out.append(TupleVariation({'wght': WEIGHTS[weight]}, moves + [(0, 0)] * 4))
+    return out
 
 
 def merge(game, donor_data, chars, weight, size, family=None):
@@ -63,6 +88,7 @@ def merge(game, donor_data, chars, weight, size, family=None):
     dy = round((cap[1] + cap[3]) / 2 - scale * (box[1] + box[3]) / 2)
 
     glyphs, order = src.getGlyphSet(), font.getGlyphOrder()
+    heavy = {w: donor(donor_data, chars, w) for w in WEIGHTS} if 'gvar' in font else {}
     glyf, hmtx = font['glyf'], font['hmtx']
     for name in ('hdmx', 'VDMX', 'LTSH', 'DSIG', 'FFTM'):
         if name in font:
@@ -72,16 +98,15 @@ def merge(game, donor_data, chars, weight, size, family=None):
         name = f'uni{ord(c):04X}'
         if name in glyf.glyphs:
             name += '.cn'
-        pen = TTGlyphPen(None)
-        source = cmap[ord(c)]
-        outline = DecomposingRecordingPen(glyphs)
-        glyphs[source].draw(outline)
-        outline.replay(TransformPen(pen, (scale, 0, 0, scale, 0, dy)))
-        glyph = pen.glyph()
+        glyph = outline(src, c, scale, dy)
+        if heavy:
+            font['gvar'].variations[name] = variations(
+                glyph, {w: outline(f, c, scale, dy) for w, f in heavy.items()})
+            font['HVAR'].table.AdvWidthMap.mapping[name] = 0xFFFFFFFF   # width never varies
         glyph.recalcBounds(glyf)
         order.append(name)
         glyf.glyphs[name] = glyph
-        hmtx.metrics[name] = (round(glyphs[source].width * scale), getattr(glyph, 'xMin', 0))
+        hmtx.metrics[name] = (round(glyphs[cmap[ord(c)]].width * scale), getattr(glyph, 'xMin', 0))
         added[ord(c)] = name
     font.setGlyphOrder(order)
     glyf.glyphOrder = order

@@ -170,3 +170,52 @@ def translate_credits(text, table):
 def untranslated_headings(text, table):
     return sorted({m[2].strip() for m in CREDIT.finditer(text)
                    if 'class="cn"' not in m[1] and m[2].strip() not in table})
+
+
+# --- vault documents: one table row per line of text ---------------------------
+
+LINE = re.compile(r'^((?:\s|<(?:div|p)\b[^>]*>)*)(.*?)((?:\s|</(?:div|p)>)*)$')
+SCENE = re.compile(r'(?:\d+\.(?:A?\d+\.)?)?[^A-Za-z]*')
+INLINE = re.compile(r'</?(?:b|u)>')
+
+
+def document_lines(data):
+    """Return {line number: (markup before, text, markup after)}."""
+    lines = data.decode('utf-8').replace('\r\n', '\n').split('\n')
+    return {i: LINE.match(line).groups() for i, line in enumerate(lines, 1)}
+
+
+def document_heading(text, table):
+    """'132.  INT. RANDOM - TESS &amp; BYRON' is built from parts; None for other text."""
+    plain = INLINE.sub('', text)
+    for part in sorted(table, key=len, reverse=True):
+        plain = plain.replace(part, '')
+    if not SCENE.fullmatch(plain.replace('&amp;', '')):
+        return None
+    for part in sorted(table, key=len, reverse=True):
+        text = text.replace(part, table[part])
+    return re.sub(', (?=\\D)', '、', text.replace(' &amp; ', '与'))
+
+
+def document_rows(source, table):
+    """Line numbers that need a translation."""
+    return [n for n, (_, text, _) in source.items()
+            if text.strip('_') and document_heading(text, table) is None]
+
+
+def check_document(name, source, rows, table, role):
+    bad = []
+    if [int(r['line']) for r in rows] != document_rows(source, table):
+        want = set(document_rows(source, table)) ^ {int(r['line']) for r in rows}
+        bad.append(f'{name}: lines are missing, repeated or out of order: {sorted(want)}')
+    for r in rows:
+        text, dst, key = source[int(r['line'])][1], r['target'], f'{name} {r["line"]}'
+        if r['source_sha256'] != sha(text):
+            bad.append(f'{key}: source text changed, review the translation')
+        if sorted(INLINE.findall(text)) != sorted(INLINE.findall(dst)):
+            bad.append(f'{key}: markup differs')
+        dst = INLINE.sub('', dst)
+        if re.search('[<>&]', dst):
+            bad.append(f'{key}: unexpected markup')
+        bad += text_problems(key, '', dst, role)
+    return bad

@@ -23,6 +23,14 @@ Steam 版，buildid 22631002。各文件的 SHA-256 在 [inputs.json](inputs.jso
 
 不要用 `word-break: break-word` 解决换行。游戏内置的 RmlUi 6.0 有一个缺陷：可用宽度不足一个汉字时，断词函数会原地循环，游戏就此失去响应。早期补丁给收藏室说明加过这条样式，点击收藏室后会卡死。上游在 [#753](https://github.com/mikke89/RmlUi/issues/753) 记录并修正了同一段代码。
 
+## 收藏室文档
+
+“幽灵剧本”和“阁楼设计”是 `vault/` 里的两份 HTML。译文在 `documents.tsv`，按原文行号逐行对应，表里只存原文的 SHA-256。场景编号和角色名由 `literals.tsv` 的 `document` 组拼成。
+
+构建时保留原文的标签和空行，只替换文字，再按 1080 dp 的栏宽排好行，16:10 的屏幕也放得下。原文的斜体标签去掉了，因为斜体字体没有中文。
+
+文档使用可变字体 Open Sans。并入的中文字形带有字重变化数据，台词和批注会比舞台说明更粗。
+
 ## 字体
 
 中文字形并入游戏原有字体，原有拉丁字形不变。`Limelight` 是保留字体名，合并后的版本改名为 `KT Marquee CN`。
@@ -33,6 +41,7 @@ Steam 版，buildid 22631002。各文件的 SHA-256 在 [inputs.json](inputs.jso
 | Ovo | Noto Serif SC 600 |
 | Limelight | Noto Serif SC 900 |
 | Roboto Mono Bold | Noto Sans SC 700 |
+| Open Sans | Noto Sans SC 400，粗体随字重变化到 600 和 800 |
 
 影片字幕固定使用 `Common.kpf` 里的 Roboto Mono Bold，菜单字体对它不起作用。这个字体缺字时画面上什么也不显示。
 

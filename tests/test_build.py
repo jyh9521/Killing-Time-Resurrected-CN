@@ -19,6 +19,18 @@ class Wrap(unittest.TestCase):
         self.assertEqual(self.wrap('一\n\n二', 6), ['一', '', '二'])
 
 
+class Documents(unittest.TestCase):
+    def test_lines_fit_and_keep_their_markup(self):
+        size, text = 120, '甲乙丙丁，<b>戊己庚辛</b>。壬癸子丑'
+        for before, first in (('<p>', 5), ('', 9), ('        ', 1)):
+            out = build.wrap_document(before, text, len, size).split('\r\n')
+            self.assertEqual(''.join(out), text)
+            bare = [build.C.INLINE.sub('', line) for line in out]
+            self.assertLessEqual(len(bare[0]), first)
+            self.assertLessEqual(max(map(len, bare)), 9)
+            self.assertFalse(any(line[0] in '，。' for line in bare))
+
+
 class Subtitles(unittest.TestCase):
     def test_subtitle_font_is_extended(self):
         self.assertIn('fonts/RobotoMono-Bold.ttf', build.fonts.FONTS)

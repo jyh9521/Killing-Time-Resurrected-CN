@@ -2,6 +2,7 @@
 import argparse
 import io
 import json
+import math
 import re
 import shutil
 import sys
@@ -24,6 +25,7 @@ COMMON, BASE = 'Common.kpf', 'KillingTime.kpf'
 TC, ENH = 'modbase/ktr_3dotc/mod.kpf', 'modbase/ktr_3doenh/mod.kpf'
 LOC = 'localization/loc_english.txt'
 MARQUEE = fonts.FONTS['fonts/Limelight-1XzM.ttf'][3]
+MENU_FONT, DOCUMENT_FONT = 'fonts/GranaPadano-W0XA.ttf', 'fonts/OpenSans.ttf'
 VAULT_WIDTH = 1150 / 48          # usable width of the vault text column, in em
 # texts wider than the dialog box; `word-break` must stay unused, see docs/TECHNICAL.md
 DIALOGS = {'m_loadconfirm', 'm_newconfirm', 'm_reconnect_controller'}
@@ -81,8 +83,11 @@ def replace_once(text, old, new):
     return text.replace(old, new)
 
 
-NO_START = set('，。、：；！？）》”’…·')
-NO_END = set('（《“‘')
+# usable width of a vault document in dp, small enough for a 16:10 screen
+DOCUMENT_WIDTH = 1080
+DOCUMENTS = {'AtticDesign': 'other', 'KTGhostScript': 'dialogue'}
+NO_START = set('，。、：；！？）》”’…·]')
+NO_END = set('（《“‘[')
 
 
 def wrap(text, width, limit):
@@ -108,6 +113,34 @@ def wrap(text, width, limit):
     return '\n'.join(out)
 
 
+def wrap_document(before, text, width, size):
+    """Break one line of a vault document; `size` is the font size of the page there."""
+    limit = DOCUMENT_WIDTH / size
+    indent = 4 if '<p>' in before else math.ceil(width(re.sub('<[^>]*>', '', before)))
+    if 'class="block"' in before:
+        limit = (DOCUMENT_WIDTH - 64) / 30
+
+    def measure(line):          # the indent is written as one em wide blanks
+        return width(line.replace('\u3000', '')) + line.count('\u3000')
+    # inline tags take no room and stay with the character next to them
+    units = re.findall(r'(?:<\w+>)*(?:[A-Za-z0-9.\-/]+|.)(?:</\w+>)*', text)
+    plain = [C.INLINE.sub('', u) for u in units]
+    marked = {i: u for i, u in enumerate(units)}
+    for shorter in range(4):
+        lines = wrap('\u3000' * indent + ''.join(plain), measure, limit - shorter).split('\n')
+        if len(lines) == 1 or len(lines[-1]) > 3:
+            break
+    out, i = [], 0
+    for line in lines:
+        line, row = line.strip('\u3000'), ''
+        while plain[i] == ' ' and not line.startswith(' '):
+            i += 1
+        while line:
+            row, line, i = row + marked[i], line[len(plain[i]):], i + 1
+        out.append(row)
+    return '\r\n'.join(out)
+
+
 def clause_break(text):
     """Put a space after the first clause, the only place the menu engine may break a line."""
     return re.sub('([，？！])(?=.)', r'\1 ', text, count=1)
@@ -121,9 +154,12 @@ def literals(group):
     return {r['source']: r['target'] for r in C.load(LOCALE / 'literals.tsv') if r['group'] == group}
 
 
-def all_characters():
+TABLES = ('strings.tsv', 'strings-3dotc.tsv', 'subtitles.tsv', 'literals.tsv')
+
+
+def all_characters(names=TABLES):
     chars = set()
-    for name in ('strings.tsv', 'strings-3dotc.tsv', 'subtitles.tsv', 'literals.tsv'):
+    for name in names:
         for row in C.load(LOCALE / name):
             chars |= set(row['target'])
     return chars
@@ -167,6 +203,30 @@ def build_text(game, patch, body_font):
     patch.member(BASE, 'menu/loading.rml', text.encode('utf-8'))
 
 
+def build_documents(game, patch, font):
+    """The two long texts of the vault, translated line by line."""
+    rows, table, width = C.load(LOCALE / 'documents.tsv'), literals('document'), fonts.advance(font)
+    for name, role in DOCUMENTS.items():
+        member = f'vault/{name}.doc.html'
+        source = C.document_lines(game.member(BASE, member))
+        own = [r for r in rows if r['file'] == name]
+        bad = C.check_document(name, source, own, table, role)
+        if bad:
+            sys.exit('\n'.join(bad))
+        target, out = {int(r['line']): r['target'] for r in own}, []
+        size = 28
+        for n, (before, text, after) in source.items():
+            size = 40 if 'font-size: 40dp' in before else size
+            if n in target:
+                text = wrap_document(before, target[n], width, size)
+            elif text.strip('_'):
+                text = C.document_heading(text, table)
+            out.append(before + text + after)
+            if before.count('<div') < after.count('</div'):
+                size = 28
+        patch.member(BASE, member, '\r\n'.join(out).encode('utf-8'))
+
+
 def build_subtitles(game, patch):
     """English looks for NAME_en.srt before NAME.srt, so the originals can stay."""
     rows, bad = {}, []
@@ -200,15 +260,16 @@ def build_mod_names(game, patch):
 
 
 def build_fonts(game, patch, folder):
-    """Return the menu font, whose widths are needed to wrap the vault text."""
-    chars, body = all_characters(), None
+    """Return the finished fonts, whose widths are needed to wrap long texts."""
+    chars, done = all_characters(), {}
+    document = all_characters(['documents.tsv', 'literals.tsv'])
     for name, (donor, weight, size, family) in fonts.FONTS.items():
         pack = next(p for p in (BASE, TC, COMMON) if name in game.directory(p)[1])
         data = fonts.merge(game.member(pack, name), (folder / donor).read_bytes(),
-                           chars, weight, size, family)
+                           document if name == DOCUMENT_FONT else chars, weight, size, family)
         patch.member(pack, name, data)
-        body = body or data
-    return body
+        done[name] = data
+    return done
 
 
 TARC = {BASE: 'graphics.tarc', TC: 'modbase/ktr_3dotc/graphics.tarc'}
@@ -266,8 +327,9 @@ def main():
     known = check_inputs(game, args.fonts, args.model)
     if args.out.exists():
         shutil.rmtree(args.out)
-    body = build_fonts(game, patch, args.fonts)
-    build_text(game, patch, body)
+    made = build_fonts(game, patch, args.fonts)
+    build_text(game, patch, made[MENU_FONT])
+    build_documents(game, patch, made[DOCUMENT_FONT])
     build_subtitles(game, patch)
     build_mod_names(game, patch)
     build_images(game, patch, args.fonts, args.model, args.cache)

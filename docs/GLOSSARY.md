@@ -79,6 +79,7 @@
 | Clown / Chef / Maid | 小丑 / 厨师 / 女仆 |
 | Prohibitionist | 禁酒主义者 |
 | Two-headed dog | 双头犬 |
+| Skeleton / Grub / Roach | 骷髅 / 蛆虫 / 蟑螂 |
 | Cloud Demon | 云魔 |
 | Harpy | 鹰身女妖 |
 | Screaming Heads / Screaming Face | 尖啸头颅 / 尖啸之脸 |
