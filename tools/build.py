@@ -25,6 +25,8 @@ TC, ENH = 'modbase/ktr_3dotc/mod.kpf', 'modbase/ktr_3doenh/mod.kpf'
 LOC = 'localization/loc_english.txt'
 MARQUEE = fonts.FONTS['fonts/Limelight-1XzM.ttf'][3]
 VAULT_WIDTH = 1150 / 48          # usable width of the vault text column, in em
+# texts wider than the dialog box; `word-break` must stay unused, see docs/TECHNICAL.md
+DIALOGS = {'m_loadconfirm', 'm_newconfirm', 'm_reconnect_controller'}
 
 
 class Game:
@@ -106,6 +108,11 @@ def wrap(text, width, limit):
     return '\n'.join(out)
 
 
+def clause_break(text):
+    """Put a space after the first clause, the only place the menu engine may break a line."""
+    return re.sub('([，？！])(?=.)', r'\1 ', text, count=1)
+
+
 def targets(name):
     return {r['id']: r['target'] for r in C.load(LOCALE / name)}
 
@@ -135,6 +142,8 @@ def build_text(game, patch, body_font):
     for key, value in strings.items():
         if 'vault' in key and len(value) > 20:
             strings[key] = wrap(value.replace('\\n', '\n'), width, VAULT_WIDTH)
+        elif key.split(' ')[0] in DIALOGS:
+            strings[key] = clause_break(value)
     patch.member(BASE, LOC, C.translate_loc(base, strings).encode('utf-8'))
     strings.update(targets('strings-3dotc.tsv'))
     patch.member(TC, LOC, C.translate_loc(tc, strings).encode('utf-8'))
@@ -156,13 +165,6 @@ def build_text(game, patch, body_font):
     text = replace_once(game.text(BASE, 'menu/loading.rml'), 'font-family: Limelight;',
                         f'font-family: {MARQUEE};')
     patch.member(BASE, 'menu/loading.rml', text.encode('utf-8'))
-
-    # the menu engine only breaks lines at spaces unless told otherwise
-    for name, selector in (('menu/menu.rcss', 'body .window .title, .scrollpane > .ach .desc'),
-                           ('menu/dialog.rcss', 'body .dialog .title'),
-                           ('menu/vault/vault.rcss', '#vault_preview')):
-        text = game.text(BASE, name).rstrip() + f'\n\n{selector}\n{{\n\tword-break: break-word;\n}}\n'
-        patch.member(BASE, name, text.encode('utf-8'))
 
 
 def build_subtitles(game, patch):
