@@ -17,6 +17,18 @@ Steam 版，buildid 22631002。各文件的 SHA-256 在 [inputs.json](inputs.jso
 
 没有使用 `mods/` 目录，因为从那里加载内容会让游戏停用成就。主程序不做任何修改，所以中文占用 English 这个语言位置。
 
+## 安装程序
+
+`tools/build_installer.py` 把 `dist/patch` 打包成一个 exe，源码在 `src/installer/`。它只用 Windows 自带的组件，运行库和 zlib 都编译在里面。
+
+- 安装包只存中文文件与原文件的差异，安装时从玩家自己的游戏文件里取出原文件再合成。图片比较的是像素，合成后重新压缩成 PNG。构建时会逐张核对像素，并记下每个结果的 SHA-256，安装时再核对一次。
+- 差异用 Windows 的 LZMS 压缩，约 4.4 MB。界面图片占剩下的大部分。
+- `KillingTimeCN.json` 与 `tools/install.py` 的格式相同，多了版本号 `version` 和安装后的大小 `made`。两种方式装的补丁可以互相还原。
+- 先写记录再改文件。中途断电或被关闭后，再次打开安装程序可以修复或还原。
+- 没有写入权限时才请求管理员权限。
+
+界面的图片由 `tools/draw_installer.py` 画出，没有使用游戏素材。控件位置在 `src/installer/resource.h`，窗口和绘图脚本共用。
+
 ## 菜单换行
 
 菜单引擎只在空格和换行符处换行。收藏室的长说明在构建时按栏宽排好行，标点不会落在行首。三条比对话框宽的提示在第一个分句后加了空格，引擎会在那里换行。
@@ -56,6 +68,9 @@ Steam 版，buildid 22631002。各文件的 SHA-256 在 [inputs.json](inputs.jso
 | `MaShanZheng-Regular.ttf` | [马善政毛笔楷书](https://github.com/google/fonts/tree/main/ofl/mashanzheng) | OFL 1.1 |
 | `ZCOOLQingKeHuangYou-Regular.ttf` | [站酷庆科黄油体](https://github.com/google/fonts/tree/main/ofl/zcoolqingkehuangyou) | OFL 1.1 |
 | `FusionPixel-12px.woff` | [缝合像素字体](https://github.com/TakWolf/fusion-pixel-font) | OFL 1.1 |
+| [zlib 1.4](https://github.com/madler/zlib)，构建安装程序时自动下载 | 同左 | zlib |
 | `lama_fp32.onnx` | [LaMa ONNX](https://huggingface.co/Carve/LaMa-ONNX) | Apache 2.0 |
+
+安装程序会附上各字体的许可全文，需要的文件名写在 `tools/build_installer.py` 的 `licenses` 里。
 
 字体版本以 [inputs.json](inputs.json) 里的 SHA-256 为准。

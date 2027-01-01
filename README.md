@@ -1,8 +1,8 @@
 # 《杀戮时刻：重生》简体中文汉化
 
-这是 Steam 版 *Killing Time: Resurrected* 的简体中文补丁。仓库里只有工具、译文和文档，补丁在你自己的电脑上从正版游戏文件生成。
+这是 Steam 版 *Killing Time: Resurrected* 的简体中文补丁。仓库里只有工具、译文和文档，不含游戏文件。
 
-**当前状态：测试版，还没有在游戏里验收。** 文本、字幕、字体和图片都已完成，离线检查和安装、还原测试已通过。实际显示效果等待实机检查，项目见[测试说明](docs/TESTING.md)。
+**当前状态：测试版。** 文本、字幕、字体和图片都已完成，并在游戏里从头到尾看过一轮。还有少数画面没有看到，清单见[测试说明](docs/TESTING.md)。
 
 ## 汉化范围
 
@@ -17,37 +17,48 @@
 
 ## 安装
 
-只支持 Steam buildid 22631002。需要 Windows、[Python](https://www.python.org/downloads/)（我用的是 3.15，其他版本没有试过），以及约 1 GB 空闲空间。
+只支持 Steam buildid 22631002，需要 64 位 Windows 10 或更新的版本。
 
-1. 退出游戏，下载本仓库并在仓库目录打开 PowerShell。
-2. 安装依赖：
+1. 退出游戏，打开安装程序。它是单个 exe 文件，不需要安装别的东西。
+2. 安装程序会自己找到 Steam 里的游戏。没找到时点“更改”，选择游戏的安装目录。
+3. 点“安装汉化”，完成后从 Steam 启动游戏，在语言菜单里选 **English**。
+
+安装前会核对游戏文件，版本不符时直接停下，不写入任何内容。请留出约 300 MB 空闲空间。
+
+安装程序还没有公开发布，目前可以按下面的步骤自己生成。
+
+## 还原
+
+打开安装程序，点“恢复原版”，还原后的文件与原文件逐字节一致。游戏更新前请先还原。也可以在 Steam 里验证文件完整性，再删除游戏目录里的 `KillingTimeCN.json` 和 `KillingTimeCN-licenses.txt`。
+
+## 从源码构建
+
+需要 Windows、[Python](https://www.python.org/downloads/)（我用的是 3.15，其他版本没有试过），以及约 1 GB 空闲空间。
+
+1. 在仓库目录打开 PowerShell，安装依赖：
 
    ```powershell
    python -m pip install -r requirements.txt
    ```
 
-3. 准备字体和修复模型。需要的文件名和 SHA-256 在 [docs/inputs.json](docs/inputs.json)，下载地址在[技术说明](docs/TECHNICAL.md#构建材料)。字体放进同一个文件夹。
-4. 生成补丁。修复模型载入较慢，第一次大约需要五分钟：
+2. 准备字体和修复模型。需要的文件名和 SHA-256 在 [docs/inputs.json](docs/inputs.json)，下载地址在[技术说明](docs/TECHNICAL.md#构建材料)。字体和它们的许可文件放进同一个文件夹。
+3. 生成补丁，游戏目录要用没有安装补丁的原版。修复模型载入较慢，第一次大约需要五分钟：
 
    ```powershell
    python -X utf8 tools/build.py --game "游戏目录" --fonts "字体目录" --model "lama_fp32.onnx 的路径"
    ```
 
-5. 安装：
+4. 生成安装程序，结果在 `dist/`。这一步需要 Visual Studio 的 C++ 生成工具：
 
    ```powershell
-   python -X utf8 tools/install.py --game "游戏目录"
+   python -X utf8 tools/build_installer.py --version 1.0.0 --game "游戏目录" --fonts "字体目录"
    ```
 
-工具会先核对游戏文件，版本不符时直接停下，不写入任何内容。
-
-## 还原
+不做安装程序也可以直接安装补丁，加上 `--restore` 就是还原：
 
 ```powershell
-python -X utf8 tools/install.py --game "游戏目录" --restore
+python -X utf8 tools/install.py --game "游戏目录"
 ```
-
-还原后的文件与原文件逐字节一致。游戏更新前请先还原。也可以在 Steam 里验证文件完整性，再删除游戏目录里的 `KillingTimeCN.json`。
 
 ## 参与
 
